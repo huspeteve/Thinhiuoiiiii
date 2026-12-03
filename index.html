@@ -1,0 +1,1324 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>WebAR - Săn Nhiều Hộp Thính Bí Ẩn</title>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            /* Pantone PMS 355C */
+            --pms-355c: #009639;
+            --pms-355c-dark: #006b28;
+            --pms-355c-light: #2ce671;
+            --accent-gold: #FFD700;
+            --glass-bg: rgba(255, 255, 255, 0.18);
+            --glass-border: rgba(255, 255, 255, 0.35);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            font-family: 'Montserrat', sans-serif;
+            touch-action: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #07140c;
+            position: relative;
+        }
+
+        #camera-feed {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            display: none;
+        }
+
+        body.cam-active #camera-feed {
+            display: block;
+        }
+
+        .ar-fallback-grid {
+            position: absolute;
+            inset: 0;
+            background:
+                radial-gradient(circle at 50% 35%, rgba(44, 230, 113, 0.22) 0%, rgba(11, 46, 24, 0.92) 55%, #05110a 100%);
+            z-index: 0;
+            transition: opacity 0.35s ease;
+        }
+
+        .ar-fallback-grid::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(44, 230, 113, 0.16) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(44, 230, 113, 0.16) 1px, transparent 1px);
+            background-size: 42px 42px;
+        }
+
+        body.cam-active .ar-fallback-grid {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        #ar-hud {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 18px 16px 22px;
+            pointer-events: none;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            padding: 10px 14px;
+            border-radius: 50px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+            pointer-events: auto;
+        }
+
+        .brand-badge {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            color: #fff;
+            font-weight: 800;
+            font-size: 13px;
+            letter-spacing: 0.4px;
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+            white-space: nowrap;
+        }
+
+        .live-dot {
+            width: 9px;
+            height: 9px;
+            background-color: var(--pms-355c-light);
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--pms-355c-light);
+            animation: pulseDot 1.5s infinite;
+        }
+
+        .radar-right {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .cam-toggle-btn {
+            background: rgba(255, 255, 255, 0.22);
+            border: 1px solid rgba(255, 255, 255, 0.45);
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 5px 10px;
+            border-radius: 20px;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+
+        .cam-toggle-btn.active {
+            background: var(--pms-355c);
+            border-color: #fff;
+        }
+
+        .count-pill {
+            color: #072913;
+            font-size: 11px;
+            font-weight: 900;
+            background: var(--accent-gold);
+            padding: 5px 10px;
+            border-radius: 20px;
+            white-space: nowrap;
+        }
+
+        .status-banner {
+            align-self: center;
+            margin-top: 10px;
+            background: rgba(0, 0, 0, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: #fff;
+            font-size: 12px;
+            font-weight: 700;
+            padding: 6px 14px;
+            border-radius: 20px;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            text-align: center;
+            max-width: 90%;
+        }
+
+        #gifts-layer {
+            position: absolute;
+            inset: 0;
+            z-index: 15;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .gift-item {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            will-change: top, left, transform, opacity;
+            transition: opacity 0.25s ease;
+        }
+
+        .gift-item.locked .gift-label {
+            border-color: var(--accent-gold);
+            background: linear-gradient(135deg, #00b344, #007a2e);
+            box-shadow: 0 0 20px rgba(255, 215, 0, 0.95), 0 6px 18px rgba(0, 0, 0, 0.4);
+        }
+
+        .gift-item.locked .lock-ring {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .lock-ring {
+            position: absolute;
+            top: 22px;
+            width: 116px;
+            height: 116px;
+            border: 2.5px dashed var(--accent-gold);
+            border-radius: 50%;
+            opacity: 0;
+            transform: scale(0.8);
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            animation: spinRing 6s linear infinite;
+            pointer-events: none;
+        }
+
+        .gift-label {
+            background: linear-gradient(135deg, var(--pms-355c), var(--pms-355c-dark));
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 11px;
+            padding: 5px 11px;
+            border-radius: 20px;
+            border: 2px solid #fff;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 15px rgba(0, 150, 57, 0.65);
+            margin-bottom: 8px;
+            white-space: nowrap;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            animation: floatText 2.5s ease-in-out infinite;
+        }
+
+        .gift-box {
+            width: 92px;
+            height: 92px;
+            position: relative;
+            animation: floatBox 2.5s ease-in-out infinite;
+            filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45)) drop-shadow(0 0 20px rgba(44, 230, 113, 0.85));
+        }
+
+        .gift-svg {
+            width: 100%;
+            height: 100%;
+            overflow: visible;
+        }
+
+        .edge-indicator {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 18;
+            background: rgba(0, 150, 57, 0.9);
+            border: 1.5px solid #fff;
+            color: #fff;
+            font-size: 11px;
+            font-weight: 800;
+            padding: 7px 12px;
+            border-radius: 20px;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+            display: none;
+            align-items: center;
+            gap: 5px;
+            backdrop-filter: blur(6px);
+        }
+
+        .edge-indicator.left { left: 12px; }
+        .edge-indicator.right { right: 12px; }
+        .edge-indicator.visible { display: flex; }
+
+        .throw-zone {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            pointer-events: auto;
+        }
+
+        .swipe-hint {
+            color: #fff;
+            font-size: 13px;
+            font-weight: 600;
+            text-shadow: 0 2px 8px rgba(0,0,0,0.85);
+            margin-bottom: 104px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            animation: bounceHint 1.5s infinite;
+            pointer-events: none;
+        }
+
+        #ball-shadow {
+            position: absolute;
+            bottom: 4px;
+            left: 50%;
+            width: 68px;
+            height: 16px;
+            margin-left: -34px;
+            background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0) 72%);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 23;
+            will-change: transform, opacity;
+        }
+
+        #catcher-ball {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            width: 82px;
+            height: 82px;
+            margin-left: -41px;
+            border-radius: 50%;
+            background: linear-gradient(180deg, var(--pms-355c) 0%, var(--pms-355c) 46%, #1a1a1a 46%, #1a1a1a 54%, #ffffff 54%, #e6e6e6 100%);
+            border: 4px solid #ffffff;
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.52), inset 0 -5px 12px rgba(0,0,0,0.22);
+            cursor: grab;
+            z-index: 25;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+            will-change: transform, opacity;
+        }
+
+        #catcher-ball::before {
+            content: '';
+            position: absolute;
+            inset: -14px;
+            border-radius: 50%;
+        }
+
+        #catcher-ball::after {
+            content: '';
+            width: 24px;
+            height: 24px;
+            background: #fff;
+            border: 4px solid #1a1a1a;
+            border-radius: 50%;
+            box-shadow: 0 0 10px var(--pms-355c-light);
+        }
+
+        #fx-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 30;
+        }
+
+        #reward-modal {
+            position: absolute;
+            inset: 0;
+            z-index: 40;
+            background: rgba(0, 0, 0, 0.75);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            opacity: 0;
+            transition: opacity 0.35s ease;
+        }
+
+        #reward-modal.show {
+            display: flex;
+            opacity: 1;
+        }
+
+        .voucher-card {
+            background: #ffffff;
+            width: 100%;
+            max-width: 350px;
+            border-radius: 28px;
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+            text-align: center;
+            transform: scale(0.8);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #reward-modal.show .voucher-card {
+            transform: scale(1);
+        }
+
+        .voucher-header {
+            background: linear-gradient(135deg, var(--pms-355c), var(--pms-355c-dark));
+            padding: 28px 20px 24px;
+            color: #fff;
+            position: relative;
+        }
+
+        .voucher-header h2 {
+            font-size: 22px;
+            font-weight: 900;
+            margin-bottom: 6px;
+        }
+
+        .voucher-header p {
+            font-size: 13px;
+            opacity: 0.9;
+        }
+
+        .voucher-body {
+            padding: 24px 20px;
+            position: relative;
+        }
+
+        .voucher-divider {
+            position: relative;
+            height: 2px;
+            border-top: 2px dashed #d1d5db;
+            margin: 0 -20px 20px;
+        }
+
+        .voucher-divider::before,
+        .voucher-divider::after {
+            content: '';
+            position: absolute;
+            top: -12px;
+            width: 24px;
+            height: 24px;
+            background: rgba(0, 0, 0, 0.75);
+            border-radius: 50%;
+        }
+
+        .voucher-divider::before { left: -12px; }
+        .voucher-divider::after { right: -12px; }
+
+        .voucher-desc {
+            font-size: 14px;
+            color: #4b5563;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .code-box {
+            background: #f0fdf4;
+            border: 2px dashed var(--pms-355c);
+            border-radius: 16px;
+            padding: 14px;
+            margin-bottom: 20px;
+        }
+
+        .voucher-code {
+            font-size: 26px;
+            font-weight: 900;
+            color: var(--pms-355c);
+            letter-spacing: 2px;
+        }
+
+        .action-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .btn-save {
+            background: var(--pms-355c);
+            color: #fff;
+            border: none;
+            padding: 14px;
+            border-radius: 14px;
+            font-weight: 800;
+            font-size: 14px;
+            cursor: pointer;
+            box-shadow: 0 6px 15px rgba(0, 150, 57, 0.35);
+        }
+
+        .btn-replay {
+            background: #f3f4f6;
+            color: #374151;
+            border: none;
+            padding: 12px;
+            border-radius: 14px;
+            font-weight: 700;
+            font-size: 13px;
+            cursor: pointer;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            background: #111827;
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 50px;
+            font-size: 12px;
+            font-weight: 700;
+            z-index: 60;
+            transition: transform 0.3s ease;
+            max-width: 92%;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+        }
+
+        #toast.show {
+            transform: translateX(-50%) translateY(0);
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.4); opacity: 0.6; }
+        }
+
+        @keyframes floatBox {
+            0%, 100% { transform: translateY(0px) rotate(-2deg); }
+            50% { transform: translateY(-14px) rotate(2deg); }
+        }
+
+        @keyframes floatText {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @keyframes bounceHint {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+
+        @keyframes spinRing {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ar-fallback-grid"></div>
+    <video id="camera-feed" autoplay playsinline muted></video>
+
+    <div id="gifts-layer"></div>
+
+    <div class="edge-indicator left" id="ind-left">◀ Có thính bên trái</div>
+    <div class="edge-indicator right" id="ind-right">Có thính bên phải ▶</div>
+
+    <div id="ar-hud">
+        <div>
+            <div class="top-bar">
+                <div class="brand-badge">
+                    <span class="live-dot"></span>
+                    <span>AR THÍNH</span>
+                </div>
+                <div class="radar-right">
+                    <div class="count-pill" id="gift-count-pill">🎁 5 hộp</div>
+                    <button class="cam-toggle-btn" id="recenter-btn" title="Đặt lại tâm không gian">🎯 Tâm</button>
+                    <button class="cam-toggle-btn" id="cam-toggle-btn">📷 Bật Cam</button>
+                </div>
+            </div>
+            <div class="status-banner" id="status-badge">Vuốt hoặc chạm nhẹ vào hộp quà để bắt!</div>
+        </div>
+
+        <div class="throw-zone">
+            <div class="swipe-hint">⬆️ Vuốt cầu hướng về hộp quà</div>
+            <div id="ball-shadow"></div>
+            <div id="catcher-ball"></div>
+        </div>
+    </div>
+
+    <canvas id="fx-canvas"></canvas>
+
+    <div id="reward-modal">
+        <div class="voucher-card">
+            <div class="voucher-header">
+                <h2>🎉 BẮT TRÚNG RỒI!</h2>
+                <p id="reward-subtitle">Bạn đã thu phục thành công Hộp Thính Bí Ẩn</p>
+            </div>
+            <div class="voucher-body">
+                <div class="voucher-divider"></div>
+                <div class="voucher-desc" id="voucher-title">Ưu đãi giảm ngay 50.000đ cho đơn hàng</div>
+                <div class="code-box">
+                    <div class="voucher-code" id="voucher-code-text">THINH50K</div>
+                </div>
+                <div class="action-group">
+                    <button class="btn-save" id="save-voucher-btn">📸 Lưu mã / Chụp màn hình</button>
+                    <button class="btn-replay" id="play-again-btn">Tiếp tục săn hộp thính khác</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast">✅ Đã sao chép mã!</div>
+
+    <script>
+        const VOUCHERS = [
+            { code: 'THINH50K', desc: 'Giảm trực tiếp 50.000đ cho đơn từ 150K' },
+            { code: 'FREESHIP', desc: 'Miễn phí vận chuyển toàn quốc tối đa 30K' },
+            { code: 'GIAM20%', desc: 'Giảm 20% tổng giá trị hóa đơn hôm nay' },
+            { code: 'THINHVIP99', desc: 'Tặng ngay 1 phần quà đặc biệt kèm đơn hàng' },
+            { code: 'SANGIA355', desc: 'Voucher độc quyền giảm 35.000đ' }
+        ];
+
+        const INITIAL_SLOTS = [
+            { id: 'gift-1', label: '✨ Hộp Thính Bí Ẩn ✨', yawOffset: -20, pitchOffset: -11, scale: 0.94, delay: '0s', ribbon: '#FFD700', boxMain: '#009639', boxSide: '#007A2E' },
+            { id: 'gift-2', label: '🎁 Thính Siêu Cấp', yawOffset: 21, pitchOffset: -7, scale: 1.02, delay: '0.45s', ribbon: '#FFEB3B', boxMain: '#00A843', boxSide: '#008234' },
+            { id: 'gift-3', label: '⚡ Thính Tốc Độ', yawOffset: 0, pitchOffset: 9, scale: 0.90, delay: '0.9s', ribbon: '#FFD700', boxMain: '#009639', boxSide: '#006B28' },
+            { id: 'gift-4', label: '💎 Thính Hiếm', yawOffset: -24, pitchOffset: 12, scale: 0.92, delay: '0.3s', ribbon: '#FFF176', boxMain: '#008C35', boxSide: '#006325' },
+            { id: 'gift-5', label: '🔥 Thính Bất Ngờ', yawOffset: 23, pitchOffset: 13, scale: 0.95, delay: '0.7s', ribbon: '#FFD700', boxMain: '#009E3C', boxSide: '#00732B' }
+        ];
+
+        const videoElement = document.getElementById('camera-feed');
+        const giftsLayer = document.getElementById('gifts-layer');
+        const giftCountPill = document.getElementById('gift-count-pill');
+        const camToggleBtn = document.getElementById('cam-toggle-btn');
+        const indLeft = document.getElementById('ind-left');
+        const indRight = document.getElementById('ind-right');
+        const ball = document.getElementById('catcher-ball');
+        const ballShadow = document.getElementById('ball-shadow');
+        const rewardModal = document.getElementById('reward-modal');
+        const rewardSubtitle = document.getElementById('reward-subtitle');
+        const voucherCodeText = document.getElementById('voucher-code-text');
+        const voucherTitle = document.getElementById('voucher-title');
+        const saveVoucherBtn = document.getElementById('save-voucher-btn');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const statusBadge = document.getElementById('status-badge');
+        const toast = document.getElementById('toast');
+
+        let modalOpen = false;
+        let hasCamera = false;
+        let hasGyro = false;
+        let activeGifts = [];
+        let caughtCount = 0;
+
+        let baseAlpha = null;
+        let baseBeta = null;
+        let currentCameraYaw = 0;
+        let currentCameraPitch = 0;
+        let currentDeviceRoll = 0;
+
+        function showToast(msg, duration = 3200) {
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, duration);
+        }
+
+        function createGiftSVG(slot, uid) {
+            return `
+                <svg class="gift-svg" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <circle cx="60" cy="65" r="52" fill="url(#glow-${uid})" opacity="0.62"/>
+                    <rect x="22" y="50" width="76" height="54" rx="10" fill="${slot.boxMain}" stroke="#FFFFFF" stroke-width="3"/>
+                    <rect x="22" y="50" width="38" height="54" rx="10" fill="${slot.boxSide}"/>
+                    <rect x="16" y="36" width="88" height="18" rx="6" fill="#2CE671" stroke="#FFFFFF" stroke-width="3"/>
+                    <rect x="52" y="36" width="16" height="68" fill="${slot.ribbon}"/>
+                    <rect x="16" y="41" width="88" height="8" fill="${slot.ribbon}"/>
+                    <path d="M60 36C60 36 40 16 32 26C24 36 48 36 60 36Z" fill="${slot.ribbon}" stroke="#FFF" stroke-width="2"/>
+                    <path d="M60 36C60 36 80 16 88 26C96 36 72 36 60 36Z" fill="${slot.ribbon}" stroke="#FFF" stroke-width="2"/>
+                    <defs>
+                        <radialGradient id="glow-${uid}" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(60 65) rotate(90) scale(52)">
+                            <stop stop-color="#2CE671"/>
+                            <stop offset="1" stop-color="#009639" stop-opacity="0"/>
+                        </radialGradient>
+                    </defs>
+                </svg>
+            `;
+        }
+
+        function initGifts() {
+            giftsLayer.innerHTML = '';
+            activeGifts = INITIAL_SLOTS.map((slot, index) => {
+                const el = document.createElement('div');
+                el.className = 'gift-item';
+                el.dataset.id = slot.id;
+                el.innerHTML = `
+                    <div class="lock-ring"></div>
+                    <div class="gift-label" style="animation-delay: ${slot.delay}">${slot.label}</div>
+                    <div class="gift-box" style="animation-delay: ${slot.delay}">
+                        ${createGiftSVG(slot, `${slot.id}-${index}`)}
+                    </div>
+                `;
+                giftsLayer.appendChild(el);
+                return {
+                    ...slot,
+                    el,
+                    caught: false,
+                    screenX: 50,
+                    screenY: 42
+                };
+            });
+            updateGiftCountUI();
+            renderAllGifts();
+        }
+
+        function respawnSingleGift(gift) {
+            gift.caught = false;
+            gift.el.style.opacity = '1';
+            const spread = hasGyro ? 120 : 48;
+            gift.yawOffset = (Math.random() - 0.5) * spread;
+            gift.pitchOffset = -13 + Math.random() * 26;
+            gift.scale = 0.88 + Math.random() * 0.2;
+            updateGiftCountUI();
+            renderAllGifts();
+        }
+
+        function updateGiftCountUI() {
+            const remaining = activeGifts.filter(g => !g.caught).length;
+            giftCountPill.textContent = `🎁 ${remaining} hộp`;
+        }
+
+        function shortestAngleDiff(current, baseline) {
+            let diff = current - baseline;
+            while (diff > 180) diff -= 360;
+            while (diff < -180) diff += 360;
+            return diff;
+        }
+
+        function renderAllGifts() {
+            let hasOffscreenLeft = false;
+            let hasOffscreenRight = false;
+            let closestGift = null;
+            let closestDistToAim = Infinity;
+
+            const aimX = window.innerWidth * 0.5;
+            const aimY = window.innerHeight * 0.42;
+
+            activeGifts.forEach(gift => {
+                if (gift.caught) {
+                    gift.el.style.opacity = '0';
+                    gift.el.style.transform = 'translate(-50%, -50%) scale(0)';
+                    return;
+                }
+
+                const relYaw = shortestAngleDiff(gift.yawOffset, currentCameraYaw);
+                const relPitch = gift.pitchOffset - currentCameraPitch;
+
+                const leftPercent = 50 + relYaw * 1.35;
+                const topPercent = 42 + relPitch * 1.1;
+
+                gift.screenX = leftPercent;
+                gift.screenY = topPercent;
+
+                gift.el.style.left = `${leftPercent}%`;
+                gift.el.style.top = `${topPercent}%`;
+                gift.el.style.transform = `translate(-50%, -50%) scale(${gift.scale}) rotate(${currentDeviceRoll}deg)`;
+
+                if (leftPercent < -6) {
+                    hasOffscreenLeft = true;
+                } else if (leftPercent > 106) {
+                    hasOffscreenRight = true;
+                } else {
+                    const px = (leftPercent / 100) * window.innerWidth;
+                    const py = (topPercent / 100) * window.innerHeight;
+                    const d = Math.hypot(px - aimX, py - aimY);
+                    if (d < closestDistToAim) {
+                        closestDistToAim = d;
+                        closestGift = gift;
+                    }
+                }
+            });
+
+            activeGifts.forEach(g => g.el.classList.remove('locked'));
+            if (closestGift && closestDistToAim < 180) {
+                closestGift.el.classList.add('locked');
+            }
+
+            indLeft.classList.toggle('visible', hasOffscreenLeft);
+            indRight.classList.toggle('visible', hasOffscreenRight);
+        }
+
+        function handleDeviceOrientation(event) {
+            if (modalOpen) return;
+            if (typeof event.beta !== 'number' || typeof event.gamma !== 'number') return;
+
+            hasGyro = true;
+            if (baseBeta === null) baseBeta = event.beta;
+            if (typeof event.alpha === 'number' && baseAlpha === null) baseAlpha = event.alpha;
+
+            currentCameraYaw = typeof event.alpha === 'number' && baseAlpha !== null
+                ? -shortestAngleDiff(event.alpha, baseAlpha)
+                : (event.gamma || 0) * 1.1;
+
+            currentCameraPitch = -(event.beta - baseBeta) * 0.75;
+            currentDeviceRoll = Math.max(-14, Math.min(14, -(event.gamma || 0) * 0.25));
+
+            renderAllGifts();
+        }
+
+        let gyroListenerAttached = false;
+        let lastFrameTime = 0;
+
+        function attachGyroListener() {
+            if (gyroListenerAttached) return;
+            gyroListenerAttached = true;
+            window.addEventListener('deviceorientation', handleDeviceOrientation, { passive: true });
+            window.addEventListener('deviceorientationabsolute', handleDeviceOrientation, { passive: true });
+        }
+
+        async function enableOrientationSensor(requestUserPermission = false) {
+            if (typeof DeviceOrientationEvent === 'undefined') return false;
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                if (!requestUserPermission) return false;
+                try {
+                    const state = await DeviceOrientationEvent.requestPermission();
+                    if (state === 'granted') {
+                        attachGyroListener();
+                        return true;
+                    }
+                } catch (e) {}
+                return false;
+            } else {
+                attachGyroListener();
+                return true;
+            }
+        }
+
+        function updateEnvironmentFromCameraFrame() {
+            if (!hasCamera || videoElement.readyState < 2) return;
+            const now = performance.now();
+            if (now - lastFrameTime < 140) return;
+            lastFrameTime = now;
+
+            try {
+                const sampleCanvas = updateEnvironmentFromCameraFrame._canvas || (updateEnvironmentFromCameraFrame._canvas = document.createElement('canvas'));
+                sampleCanvas.width = 24;
+                sampleCanvas.height = 18;
+                const sctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+                sctx.drawImage(videoElement, 0, 0, sampleCanvas.width, sampleCanvas.height);
+                const data = sctx.getImageData(0, 0, sampleCanvas.width, sampleCanvas.height).data;
+
+                let totalLuma = 0;
+                const count = data.length / 4;
+                for (let i = 0; i < data.length; i += 4) {
+                    totalLuma += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+                }
+                const avgLuma = totalLuma / count;
+
+                const brightnessFactor = Math.max(0.86, Math.min(1.16, 0.88 + (avgLuma / 255) * 0.32));
+                giftsLayer.style.filter = `brightness(${brightnessFactor.toFixed(2)})`;
+            } catch (e) {}
+        }
+
+        async function tryStartCamera(isUserAction = false) {
+            if (isUserAction) {
+                await enableOrientationSensor(true);
+            }
+
+            if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                if (isUserAction) {
+                    showToast('⚠️ Trình duyệt chặn Cam vì link chưa có HTTPS. Đang dùng chế độ AR giả lập!', 4000);
+                }
+                statusBadge.textContent = 'Vuốt cầu hướng về hộp quà để bắt!';
+                return false;
+            }
+
+            try {
+                if (videoElement.srcObject && typeof videoElement.srcObject.getTracks === 'function') {
+                    videoElement.srcObject.getTracks().forEach(t => t.stop());
+                }
+
+                let stream;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({
+                        video: {
+                            facingMode: { ideal: 'environment' },
+                            width: { ideal: 1280 },
+                            height: { ideal: 720 }
+                        },
+                        audio: false
+                    });
+                } catch (e) {
+                    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                }
+
+                videoElement.srcObject = stream;
+                videoElement.setAttribute('playsinline', '');
+                videoElement.setAttribute('webkit-playsinline', '');
+                await videoElement.play().catch(() => {});
+
+                hasCamera = true;
+                document.body.classList.add('cam-active');
+                camToggleBtn.textContent = '📷 Cam Bật';
+                camToggleBtn.classList.add('active');
+                statusBadge.textContent = hasGyro
+                    ? 'Xoay điện thoại quanh phòng để săn quà!'
+                    : 'Chạm màn hình hoặc xoay máy để săn quà!';
+                if (isUserAction) {
+                    showToast('📷 Đã kết nối camera môi trường xung quanh!', 2500);
+                }
+                return true;
+            } catch (err) {
+                hasCamera = false;
+                document.body.classList.remove('cam-active');
+                giftsLayer.style.filter = '';
+                camToggleBtn.textContent = '📷 Bật Cam';
+                camToggleBtn.classList.remove('active');
+                statusBadge.textContent = 'Vuốt cầu hướng về hộp quà để bắt!';
+                if (isUserAction) {
+                    showToast('⚠️ Không mở được Camera (hãy mở bằng Safari/Chrome qua HTTPS & cấp quyền Cam).', 4500);
+                }
+                return false;
+            }
+        }
+
+        const recenterBtn = document.getElementById('recenter-btn');
+        recenterBtn.addEventListener('click', () => {
+            baseAlpha = null;
+            baseBeta = null;
+            currentCameraYaw = 0;
+            currentCameraPitch = 0;
+            currentDeviceRoll = 0;
+            renderAllGifts();
+            showToast('🎯 Đã đặt lại tâm không gian AR trước mặt bạn!', 1800);
+        });
+
+        camToggleBtn.addEventListener('click', () => {
+            if (!hasCamera) {
+                tryStartCamera(true);
+            } else {
+                showToast('✅ Camera môi trường đang hoạt động!');
+            }
+        });
+
+        const ballState = {
+            mode: 'idle',
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            rotation: 0,
+            rotSpeed: 0,
+            scale: 1,
+            opacity: 1,
+            lastTime: 0,
+            samples: [],
+            targetGift: null
+        };
+
+        function getBallHomeCenter() {
+            return {
+                x: window.innerWidth * 0.5,
+                y: window.innerHeight - 73
+            };
+        }
+
+        function renderBallTransform() {
+            ball.style.transform = `translate3d(${ballState.x.toFixed(1)}px, ${ballState.y.toFixed(1)}px, 0) scale(${ballState.scale.toFixed(3)}) rotate(${ballState.rotation.toFixed(1)}deg)`;
+            ball.style.opacity = ballState.opacity.toFixed(2);
+
+            const liftProgress = Math.min(1, Math.max(0, -ballState.y / 260));
+            const shadowScale = 1 - liftProgress * 0.65;
+            const shadowOpacity = (1 - liftProgress * 0.85) * ballState.opacity;
+            ballShadow.style.transform = `translate3d(${(ballState.x * 0.55).toFixed(1)}px, 0, 0) scale(${shadowScale.toFixed(3)})`;
+            ballShadow.style.opacity = shadowOpacity.toFixed(2);
+        }
+
+        function highlightAimedGift(predictedAngleRad, swipeStrength) {
+            if (swipeStrength < 0.25) {
+                renderAllGifts();
+                return null;
+            }
+            const home = getBallHomeCenter();
+            let bestGift = null;
+            let bestScore = Infinity;
+
+            activeGifts.forEach(gift => {
+                if (gift.caught) return;
+                const rect = gift.el.getBoundingClientRect();
+                const gx = rect.left + rect.width / 2;
+                const gy = rect.top + rect.height / 2;
+                const dx = gx - (home.x + ballState.x);
+                const dy = gy - (home.y + ballState.y);
+                if (dy > -20) return;
+
+                const giftAngle = Math.atan2(dy, dx);
+                const angleDiff = Math.abs(giftAngle - predictedAngleRad);
+                if (angleDiff < 0.48 && angleDiff < bestScore) {
+                    bestScore = angleDiff;
+                    bestGift = gift;
+                }
+            });
+
+            if (bestGift) {
+                activeGifts.forEach(g => g.el.classList.remove('locked'));
+                bestGift.el.classList.add('locked');
+            }
+            return bestGift;
+        }
+
+        function onPointerDown(e) {
+            if (ballState.mode === 'flying' || modalOpen) return;
+            if (e.cancelable) e.preventDefault();
+            enableOrientationSensor(true);
+
+            const point = e.touches ? e.touches[0] : e;
+            const now = performance.now();
+
+            ballState.mode = 'dragging';
+            ballState.dragStartX = point.clientX - ballState.x;
+            ballState.dragStartY = point.clientY - ballState.y;
+            ballState.samples = [{ x: point.clientX, y: point.clientY, t: now }];
+            ballState.targetGift = null;
+        }
+
+        function onPointerMove(e) {
+            if (ballState.mode !== 'dragging') return;
+            if (e.cancelable) e.preventDefault();
+
+            const point = e.touches ? e.touches[0] : e;
+            const now = performance.now();
+
+            const rawX = point.clientX - ballState.dragStartX;
+            const rawY = point.clientY - ballState.dragStartY;
+            ballState.x = Math.max(-170, Math.min(170, rawX));
+            ballState.y = Math.max(-190, Math.min(55, rawY));
+            ballState.scale = 1 + Math.min(0.12, Math.max(-0.12, -ballState.y / 900));
+            ballState.rotation = ballState.x * 0.25;
+
+            ballState.samples.push({ x: point.clientX, y: point.clientY, t: now });
+            while (ballState.samples.length > 2 && now - ballState.samples[0].t > 110) {
+                ballState.samples.shift();
+            }
+
+            if (ballState.samples.length >= 2) {
+                const first = ballState.samples[0];
+                const last = ballState.samples[ballState.samples.length - 1];
+                const dt = Math.max(8, last.t - first.t);
+                const vx = (last.x - first.x) / dt;
+                const vy = (last.y - first.y) / dt;
+                const speed = Math.hypot(vx, vy);
+                if (vy < -0.15) {
+                    highlightAimedGift(Math.atan2(vy, vx), speed);
+                }
+            }
+        }
+
+        function onPointerUp(e) {
+            if (ballState.mode !== 'dragging') return;
+
+            const now = performance.now();
+            while (ballState.samples.length > 2 && now - ballState.samples[0].t > 120) {
+                ballState.samples.shift();
+            }
+
+            let vx = 0;
+            let vy = 0;
+            if (ballState.samples.length >= 2) {
+                const first = ballState.samples[0];
+                const last = ballState.samples[ballState.samples.length - 1];
+                const dt = Math.max(10, last.t - first.t);
+                vx = (last.x - first.x) / dt;
+                vy = (last.y - first.y) / dt;
+            }
+
+            const isValidThrow = (vy < -0.28) || (ballState.y < -65 && vy <= 0.05);
+
+            if (isValidThrow) {
+                launchBall(vx, vy);
+            } else {
+                ballState.mode = 'returning';
+            }
+        }
+
+        function launchBall(rawVx, rawVy) {
+            ballState.mode = 'flying';
+
+            const clampedVy = Math.min(-0.78, Math.max(-2.15, rawVy * 1.18));
+            const clampedVx = Math.max(-1.45, Math.min(1.45, rawVx * 1.15));
+
+            ballState.vx = clampedVx * 1000;
+            ballState.vy = clampedVy * 1000;
+            ballState.rotSpeed = (clampedVx >= 0 ? 1 : -1) * (580 + Math.abs(clampedVx) * 420);
+
+            const home = getBallHomeCenter();
+            const throwAngle = Math.atan2(ballState.vy, ballState.vx);
+            let bestGift = null;
+            let bestScore = Infinity;
+
+            activeGifts.forEach(gift => {
+                if (gift.caught) return;
+                const rect = gift.el.getBoundingClientRect();
+                const gx = rect.left + rect.width / 2;
+                const gy = rect.top + rect.height / 2;
+                const dx = gx - (home.x + ballState.x);
+                const dy = gy - (home.y + ballState.y);
+                if (dy > -30) return;
+
+                const giftAngle = Math.atan2(dy, dx);
+                const angleDiff = Math.abs(giftAngle - throwAngle);
+                if (angleDiff < 0.45 && angleDiff < bestScore) {
+                    bestScore = angleDiff;
+                    bestGift = gift;
+                }
+            });
+
+            ballState.targetGift = bestGift;
+        }
+
+        function stepPhysics(now) {
+            if (!ballState.lastTime) ballState.lastTime = now;
+            const dt = Math.min(0.033, (now - ballState.lastTime) / 1000);
+            ballState.lastTime = now;
+
+            if (ballState.mode === 'returning') {
+                const spring = 1 - Math.pow(0.0008, dt);
+                ballState.x += (0 - ballState.x) * spring;
+                ballState.y += (0 - ballState.y) * spring;
+                ballState.rotation += (0 - ballState.rotation) * spring;
+                ballState.scale += (1 - ballState.scale) * spring;
+                ballState.opacity += (1 - ballState.opacity) * spring;
+
+                if (Math.hypot(ballState.x, ballState.y) < 0.6) {
+                    ballState.x = 0;
+                    ballState.y = 0;
+                    ballState.rotation = 0;
+                    ballState.scale = 1;
+                    ballState.opacity = 1;
+                    ballState.mode = 'idle';
+                }
+            } else if (ballState.mode === 'flying') {
+                const home = getBallHomeCenter();
+
+                ballState.vy += 680 * dt;
+
+                if (ballState.targetGift && !ballState.targetGift.caught) {
+                    const rect = ballState.targetGift.el.getBoundingClientRect();
+                    const targetX = rect.left + rect.width / 2;
+                    const targetY = rect.top + rect.height / 2;
+                    const curX = home.x + ballState.x;
+                    const curY = home.y + ballState.y;
+
+                    const dy = targetY - curY;
+                    if (dy < -10) {
+                        const estTime = Math.max(0.08, dy / Math.min(-240, ballState.vy));
+                        const desiredVx = (targetX - curX) / estTime;
+                        const steer = 1 - Math.pow(0.001, dt);
+                        ballState.vx += (desiredVx - ballState.vx) * steer * 0.68;
+                    }
+                }
+
+                ballState.x += ballState.vx * dt;
+                ballState.y += ballState.vy * dt;
+                ballState.rotation += ballState.rotSpeed * dt;
+
+                const depthRatio = Math.min(1, Math.max(0, -ballState.y / (window.innerHeight * 0.62)));
+                ballState.scale = 1 - depthRatio * 0.56;
+
+                const curScreenX = home.x + ballState.x;
+                const curScreenY = home.y + ballState.y;
+
+                let hitGift = null;
+                let minDist = Infinity;
+
+                activeGifts.forEach(gift => {
+                    if (gift.caught) return;
+                    const rect = gift.el.getBoundingClientRect();
+                    const gx = rect.left + rect.width / 2;
+                    const gy = rect.top + rect.height / 2;
+                    const dist = Math.hypot(curScreenX - gx, curScreenY - gy);
+
+                    if (dist < 68 && dist < minDist) {
+                        minDist = dist;
+                        hitGift = { gift, x: gx, y: gy };
+                    }
+                });
+
+                if (hitGift) {
+                    ballState.mode = 'idle';
+                    ballState.x = 0;
+                    ballState.y = 0;
+                    ballState.rotation = 0;
+                    ballState.scale = 1;
+                    ballState.opacity = 0;
+                    renderBallTransform();
+                    handleCatchSuccess(hitGift.gift, hitGift.x, hitGift.y);
+                } else if (
+                    curScreenY < -60 ||
+                    curScreenX < -60 ||
+                    curScreenX > window.innerWidth + 60 ||
+                    (ballState.vy > 220 && ballState.y > -40)
+                ) {
+                    statusBadge.textContent = 'Suýt trúng! Vuốt hướng vào hộp quà nhé';
+                    ballState.x = 0;
+                    ballState.y = 35;
+                    ballState.rotation = 0;
+                    ballState.scale = 0.6;
+                    ballState.opacity = 0.2;
+                    ballState.mode = 'returning';
+                    setTimeout(() => {
+                        if (!modalOpen) {
+                            statusBadge.textContent = hasCamera
+                                ? 'Camera đã bật! Vuốt cầu bắt quà'
+                                : 'Vuốt cầu hướng về hộp quà để bắt!';
+                        }
+                    }, 1200);
+                }
+            }
+
+            updateEnvironmentFromCameraFrame();
+            renderBallTransform();
+            requestAnimationFrame(stepPhysics);
+        }
+
+        function handleCatchSuccess(gift, x, y) {
+            gift.caught = true;
+            caughtCount += 1;
+            renderAllGifts();
+            updateGiftCountUI();
+            statusBadge.textContent = `🎉 Đã bắt được ${caughtCount} hộp quà!`;
+
+            if (navigator.vibrate) {
+                navigator.vibrate([70, 40, 140]);
+            }
+
+            triggerFireworks(x, y);
+
+            const randomVoucher = VOUCHERS[Math.floor(Math.random() * VOUCHERS.length)];
+            rewardSubtitle.textContent = `Bạn vừa mở thành công "${gift.label.replace(/[✨🎁⚡💎🔥]/g, '').trim()}"`;
+            voucherCodeText.textContent = randomVoucher.code;
+            voucherTitle.textContent = randomVoucher.desc;
+
+            setTimeout(() => {
+                respawnSingleGift(gift);
+            }, 1200);
+
+            setTimeout(() => {
+                modalOpen = true;
+                rewardModal.classList.add('show');
+            }, 620);
+        }
+
+        ball.addEventListener('touchstart', onPointerDown, { passive: false });
+        window.addEventListener('touchmove', onPointerMove, { passive: false });
+        window.addEventListener('touchend', onPointerUp);
+        window.addEventListener('touchcancel', onPointerUp);
+
+        ball.addEventListener('mousedown', onPointerDown);
+        window.addEventListener('mousemove', onPointerMove);
+        window.addEventListener('mouseup', onPointerUp);
+
+        saveVoucherBtn.addEventListener('click', () => {
+            const code = voucherCodeText.textContent;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(code).catch(() => {});
+            }
+            showToast(`✅ Đã chép mã "${code}"! Chụp màn hình để lưu ngay!`, 3200);
+        });
+
+        playAgainBtn.addEventListener('click', () => {
+            rewardModal.classList.remove('show');
+            modalOpen = false;
+            ballState.x = 0;
+            ballState.y = 30;
+            ballState.scale = 0.7;
+            ballState.opacity = 0.3;
+            ballState.mode = 'returning';
+            statusBadge.textContent = hasCamera
+                ? 'Camera đã bật! Vuốt cầu bắt quà'
+                : 'Vuốt cầu hướng về hộp quà để bắt!';
+        });
+
+        const canvas = document.getElementById('fx-canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        function triggerFireworks(originX, originY) {
+            const colors = ['#009639', '#2CE671', '#FFD700', '#FFFFFF', '#00FF88'];
+            for (let i = 0; i < 85; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 2 + Math.random() * 8;
+                particles.push({
+                    x: originX,
+                    y: originY,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed - 2,
+                    size: 4 + Math.random() * 6,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    alpha: 1,
+                    decay: 0.015 + Math.random() * 0.015
+                });
+            }
+            requestAnimationFrame(updateParticles);
+        }
+
+        function updateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.15;
+                p.alpha -= p.decay;
+
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+
+                ctx.save();
+                ctx.globalAlpha = p.alpha;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            if (particles.length > 0) {
+                requestAnimationFrame(updateParticles);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initGifts();
+            enableOrientationSensor(false);
+            requestAnimationFrame(stepPhysics);
+            setTimeout(() => {
+                tryStartCamera(false);
+            }, 120);
+        });
+    </script>
+</body>
+</html>
